@@ -1,0 +1,12 @@
+# Dependencies & build outputs
+node_modules/
+frontend/node_modules/
+frontend/dist/
+src-tauri/target/
+src-tauri/binaries/*.exe
+engine-go/bin/
+
+# Local OS & editor files
+.DS_Store
+Thumbs.db
+*.log

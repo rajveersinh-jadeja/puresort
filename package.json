@@ -1,0 +1,12 @@
+{
+  "name": "vaultclean-workspace",
+  "private": true,
+  "scripts": {
+    "build:go": "cd engine-go && go build -o ../src-tauri/binaries/vaultclean-engine-x86_64-pc-windows-msvc.exe ./cmd/engine",
+    "dev": "tauri dev",
+    "build": "tauri build"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.5.0"
+  }
+}

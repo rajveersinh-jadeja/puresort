@@ -1,0 +1,107 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light;
+  font-family: "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+
+body {
+  min-height: 100vh;
+  background:
+    radial-gradient(circle at 14% 12%, rgba(255, 255, 255, 0.92) 0%, transparent 45%),
+    radial-gradient(circle at 86% 84%, rgba(210, 215, 224, 0.72) 0%, transparent 50%),
+    linear-gradient(145deg, #f2f4f7 0%, #e7eaef 52%, #dde1e8 100%);
+  color: #181a1e;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.glass-panel {
+  background: rgba(255, 255, 255, 0.58);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.86);
+  box-shadow:
+    10px 10px 26px rgba(168, 176, 188, 0.28),
+    -8px -8px 22px rgba(255, 255, 255, 0.88);
+}
+
+.glass-card {
+  background: rgba(255, 255, 255, 0.48);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.78);
+  box-shadow:
+    6px 6px 16px rgba(172, 180, 192, 0.22),
+    -5px -5px 14px rgba(255, 255, 255, 0.82);
+}
+
+.neu-inset {
+  background: rgba(226, 230, 237, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.62);
+  box-shadow:
+    inset 3px 3px 7px rgba(170, 178, 190, 0.44),
+    inset -3px -3px 7px rgba(255, 255, 255, 0.92);
+}
+
+.neu-raised {
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  box-shadow:
+    4px 4px 10px rgba(172, 180, 192, 0.28),
+    -3px -3px 8px rgba(255, 255, 255, 0.9);
+}
+
+.btn-primary {
+  background: #1c1e22;
+  color: #ffffff;
+  border: 1px solid #1c1e22;
+  box-shadow:
+    5px 5px 12px rgba(28, 30, 34, 0.18),
+    -3px -3px 8px rgba(255, 255, 255, 0.75);
+  transition: background-color 150ms ease, opacity 150ms ease;
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: #2d3037;
+}
+
+.btn-glass {
+  background: rgba(255, 255, 255, 0.72);
+  color: #181a1e;
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  box-shadow:
+    4px 4px 10px rgba(172, 180, 192, 0.25),
+    -3px -3px 8px rgba(255, 255, 255, 0.9);
+  transition: background-color 150ms ease, opacity 150ms ease;
+}
+
+.btn-glass:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.92);
+}
+
+input[type="checkbox"],
+input[type="range"] {
+  accent-color: #1c1e22;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(130, 138, 150, 0.4);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(90, 96, 108, 0.6);
+}
