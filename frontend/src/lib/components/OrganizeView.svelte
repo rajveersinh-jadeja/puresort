@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { FolderOpen, Sparkles, FolderTree, Play, CheckCircle2, Music, Image, Film, FileText } from "lucide-svelte";
-  import { executeOrganization, formatBytes, pickFolders, previewOrganization, saveSettings } from "../api";
+  import { executeOrganizationWithCleanup, formatBytes, pickFolders, previewOrganization, saveSettings } from "../api";
   import type { AppSettings, ExecuteMoveResponse, OrganizePlanResponse, OrganizeRules, ScannedFile } from "../types";
 
   let {
@@ -60,7 +60,7 @@
     moving = true;
     errorMsg = "";
     try {
-      const res = await executeOrganization(destinationDir, plan.moves);
+      const res = await executeOrganizationWithCleanup(destinationDir, plan.moves, !!rules.cleanup_empty_folders);
       moveResult = res;
       onMovedSuccess(res);
     } catch (e) {
@@ -231,6 +231,14 @@
             Use AI ({settings.active_provider}) for untagged files
             <Sparkles class="h-3.5 w-3.5 text-[#5B616B]" />
           </span>
+        </label>
+        <label class="flex items-center gap-2 text-xs text-[#181A1E] cursor-pointer">
+          <input type="checkbox" bind:checked={rules.rename_songs_cleanly} />
+          Cleanly rename songs (Artist - Title (Year).ext)
+        </label>
+        <label class="flex items-center gap-2 text-xs text-[#181A1E] cursor-pointer">
+          <input type="checkbox" bind:checked={rules.cleanup_empty_folders} />
+          Remove empty source folders after moving
         </label>
 
         <div class="neu-inset rounded-xl p-3 space-y-1.5 text-[11px]">

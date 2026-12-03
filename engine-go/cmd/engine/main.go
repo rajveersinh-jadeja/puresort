@@ -17,7 +17,9 @@ import (
 	"time"
 
 	"github.com/vaultclean/engine/internal/ai"
+	"github.com/vaultclean/engine/internal/automation"
 	"github.com/vaultclean/engine/internal/organizer"
+	"github.com/vaultclean/engine/internal/quarantine"
 	"github.com/vaultclean/engine/internal/store"
 	"github.com/vaultclean/engine/internal/types"
 	"github.com/vaultclean/engine/internal/vault"
@@ -50,6 +52,8 @@ func main() {
 	aiClient := ai.NewClient()
 	planner := organizer.NewPlanner(v, st, aiClient)
 	mover := organizer.NewMover(st)
+	qMgr := quarantine.NewManager(st, *dataDir)
+	sched := automation.NewScheduler(st)
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
@@ -163,6 +167,91 @@ func main() {
 	mux.HandleFunc("POST /history/undo/{batchId}", func(w http.ResponseWriter, r *http.Request) {
 		batchID := r.PathValue("batchId")
 		res, err := mover.UndoBatch(batchID)
+		if err != nil {
+			writeErr(w, http.StatusBadRequest, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, res)
+	})
+	mux.HandleFunc("GET /overview", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, st.GetOverviewStats())
+	})
+	mux.HandleFunc("GET /quarantine", func(w http.ResponseWriter, r *http.Request) {
+		items, err := qMgr.List()
+		if err != nil {
+			writeErr(w, http.StatusInternalServerError, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"items": items})
+	})
+	mux.HandleFunc("POST /quarantine/add", func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Items []types.QuarantineInput `json:"items"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			writeErr(w, http.StatusBadRequest, err)
+			return
+		}
+		qDir := v.GetSettings().Rules.QuarantineDir
+		res, err := qMgr.Add(qDir, req.Items)
+		if err != nil {
+			writeErr(w, http.StatusInternalServerError, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, res)
+	})
+	mux.HandleFunc("POST /quarantine/restore", func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			IDs []string `json:"ids"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			writeErr(w, http.StatusBadRequest, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, qMgr.Restore(req.IDs))
+	})
+	mux.HandleFunc("POST /quarantine/purge", func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			IDs []string `json:"ids"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			writeErr(w, http.StatusBadRequest, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, qMgr.Purge(req.IDs))
+	})
+	mux.HandleFunc("GET /automation", func(w http.ResponseWriter, r *http.Request) {
+		rules, err := sched.List()
+		if err != nil {
+			writeErr(w, http.StatusInternalServerError, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"rules": rules})
+	})
+	mux.HandleFunc("POST /automation", func(w http.ResponseWriter, r *http.Request) {
+		var rule types.AutomationRule
+		if err := json.NewDecoder(r.Body).Decode(&rule); err != nil {
+			writeErr(w, http.StatusBadRequest, err)
+			return
+		}
+		saved, err := sched.Save(rule)
+		if err != nil {
+			writeErr(w, http.StatusInternalServerError, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, saved)
+	})
+	mux.HandleFunc("DELETE /automation/{id}", func(w http.ResponseWriter, r *http.Request) {
+		id := r.PathValue("id")
+		if err := sched.Delete(id); err != nil {
+			writeErr(w, http.StatusInternalServerError, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+	})
+	mux.HandleFunc("POST /automation/run/{id}", func(w http.ResponseWriter, r *http.Request) {
+		id := r.PathValue("id")
+		res, err := sched.RunRule(id)
 		if err != nil {
 			writeErr(w, http.StatusBadRequest, err)
 			return

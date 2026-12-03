@@ -129,3 +129,71 @@ export function formatDuration(ms?: number): string {
   const s = totalSec % 60;
   return `${m}:${s.toString().padStart(2, "0")}`;
 }
+
+export async function getOverview(): Promise<import("./types").OverviewStats> {
+  return invoke("get_overview");
+}
+
+export async function quarantineList(): Promise<{ items: import("./types").QuarantineItem[] }> {
+  return invoke("quarantine_list");
+}
+
+export async function quarantineAdd(
+  items: {
+    original_path: string;
+    file_name: string;
+    category: import("./types").MediaCategory;
+    size: number;
+    blake3: string;
+  }[]
+): Promise<import("./types").QuarantineActionResponse> {
+  return invoke("quarantine_add", { payload: { items } });
+}
+
+export async function quarantineRestore(ids: string[]): Promise<import("./types").QuarantineActionResponse> {
+  return invoke("quarantine_restore", { payload: { ids } });
+}
+
+export async function quarantinePurge(ids: string[]): Promise<import("./types").QuarantineActionResponse> {
+  return invoke("quarantine_purge", { payload: { ids } });
+}
+
+export async function automationList(): Promise<{ rules: import("./types").AutomationRule[] }> {
+  return invoke("automation_list");
+}
+
+export async function automationSave(
+  rule: Partial<import("./types").AutomationRule>
+): Promise<import("./types").AutomationRule> {
+  return invoke("automation_save", { payload: rule });
+}
+
+export async function automationDelete(id: string): Promise<{ ok: boolean }> {
+  return invoke("automation_delete", { id });
+}
+
+export async function automationRunNow(id: string): Promise<import("./types").AutomationRule> {
+  return invoke("automation_run_now", { id });
+}
+
+export async function revealInExplorer(path: string): Promise<void> {
+  return invoke("reveal_in_explorer", { path });
+}
+
+export async function readAudioPreview(path: string): Promise<string> {
+  return invoke("read_audio_preview", { path });
+}
+
+export async function executeOrganizationWithCleanup(
+  destinationDir: string,
+  moves: import("./types").PlannedMove[],
+  cleanupEmptyFolders: boolean
+): Promise<import("./types").ExecuteMoveResponse> {
+  return invoke("execute_organization", {
+    payload: {
+      destination_dir: destinationDir,
+      moves,
+      cleanup_empty_folders: cleanupEmptyFolders,
+    },
+  });
+}

@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { Trash2, ArrowRight, Check, Sparkles, ShieldAlert, Image as ImageIcon, Search } from "lucide-svelte";
-  import { deleteDuplicates, formatBytes, formatDuration, readImageThumbnail } from "../api";
+  import { Trash2, ArrowRight, Check, Sparkles, ShieldAlert, Image as ImageIcon, Search, Shield, Play, Pause } from "lucide-svelte";
+  import { deleteDuplicates, formatBytes, formatDuration, quarantineAdd, readAudioPreview, readImageThumbnail } from "../api";
   import type { DuplicateGroup, MediaCategory, ScanResult, ScannedFile } from "../types";
 
   let {
@@ -20,6 +20,57 @@
   let deleteNotice = $state("");
   let deleteError = $state("");
   let thumbnails = $state<Record<string, string>>({});
+  let playingAudioId = $state<string | null>(null);
+  let audioEl = $state<HTMLAudioElement | null>(null);
+
+  async function toggleAudioPreview(file: ScannedFile) {
+    if (playingAudioId === file.id && audioEl) {
+      audioEl.pause();
+      playingAudioId = null;
+      return;
+    }
+    try {
+      const src = await readAudioPreview(file.path);
+      if (audioEl) {
+        audioEl.pause();
+      }
+      const next = new Audio(src);
+      next.onended = () => (playingAudioId = null);
+      audioEl = next;
+      playingAudioId = file.id;
+      await next.play();
+    } catch (e) {
+      deleteError = String(e);
+    }
+  }
+
+  async function moveSelectedToQuarantine() {
+    const filesToQ = scanResult.duplicate_groups
+      .flatMap((g) => g.files)
+      .filter((f) => markedForDelete[f.id] && !removedPaths.has(f.path));
+    if (filesToQ.length === 0) return;
+    deleting = true;
+    deleteError = "";
+    try {
+      const res = await quarantineAdd(
+        filesToQ.map((f) => ({
+          original_path: f.path,
+          file_name: f.name,
+          category: f.category,
+          size: f.size,
+          blake3: f.blake3,
+        }))
+      );
+      const nextRemoved = new Set(removedPaths);
+      for (const f of filesToQ) nextRemoved.add(f.path);
+      removedPaths = nextRemoved;
+      deleteNotice = `Moved ${res.processed_count} duplicate(s) (${formatBytes(res.total_bytes)}) to Quarantine Vault.`;
+    } catch (e) {
+      deleteError = String(e);
+    } finally {
+      deleting = false;
+    }
+  }
 
   let markedForDelete = $state<Record<string, boolean>>({});
   let removedPaths = $state<Set<string>>(new Set());
@@ -273,12 +324,22 @@
 
         <button
           type="button"
-          onclick={() => (confirmOpen = true)}
+          onclick={moveSelectedToQuarantine}
           disabled={selectedPaths.length === 0 || deleting}
           class="btn-primary inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold disabled:opacity-35"
         >
+          <Shield class="h-3.5 w-3.5" />
+          Quarantine {selectedPaths.length} ({formatBytes(selectedBytes)})
+        </button>
+
+        <button
+          type="button"
+          onclick={() => (confirmOpen = true)}
+          disabled={selectedPaths.length === 0 || deleting}
+          class="btn-glass inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-medium disabled:opacity-35"
+        >
           <Trash2 class="h-3.5 w-3.5" />
-          Remove {selectedPaths.length} ({formatBytes(selectedBytes)})
+          {permanentDelete ? "Delete" : "Recycle Bin"}
         </button>
       </div>
     </div>
@@ -330,6 +391,21 @@
                     class="h-4 w-4 shrink-0"
                     title="Check to remove this copy"
                   />
+
+                  {#if group.category === "audio"}
+                    <button
+                      type="button"
+                      onclick={() => toggleAudioPreview(file)}
+                      class="h-10 w-10 rounded-xl neu-raised flex items-center justify-center text-[#181A1E] shrink-0"
+                      title={playingAudioId === file.id ? "Pause preview" : "Play audio preview"}
+                    >
+                      {#if playingAudioId === file.id}
+                        <Pause class="h-4 w-4" />
+                      {:else}
+                        <Play class="h-4 w-4" />
+                      {/if}
+                    </button>
+                  {/if}
 
                   {#if group.category === "image"}
                     {#if thumbnails[file.id]}

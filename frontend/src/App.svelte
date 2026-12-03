@@ -1,17 +1,45 @@
 <script lang="ts">
-  import { Search, CopyCheck, FolderInput, History, KeyRound, Layers } from "lucide-svelte";
+  import {
+    LayoutDashboard,
+    Search,
+    CopyCheck,
+    FolderInput,
+    HardDrive,
+    FileSearch,
+    History,
+    Shield,
+    Clock,
+    Settings as SettingsIcon,
+    Layers,
+  } from "lucide-svelte";
   import { onMount } from "svelte";
-  import { formatBytes, getSettings } from "./lib/api";
+  import { getSettings } from "./lib/api";
+  import AutomationView from "./lib/components/AutomationView.svelte";
   import DuplicatesView from "./lib/components/DuplicatesView.svelte";
+  import FileSearchView from "./lib/components/FileSearchView.svelte";
   import HistoryView from "./lib/components/HistoryView.svelte";
   import OrganizeView from "./lib/components/OrganizeView.svelte";
+  import OverviewView from "./lib/components/OverviewView.svelte";
+  import QuarantineView from "./lib/components/QuarantineView.svelte";
   import ScanView from "./lib/components/ScanView.svelte";
+  import SettingsView from "./lib/components/SettingsView.svelte";
   import SetupModal from "./lib/components/SetupModal.svelte";
+  import StorageAnalyzerView from "./lib/components/StorageAnalyzerView.svelte";
   import type { AppSettings, ScanResult, ScannedFile } from "./lib/types";
 
-  type Tab = "scan" | "duplicates" | "organize" | "history";
+  type Tab =
+    | "overview"
+    | "scan"
+    | "duplicates"
+    | "organize"
+    | "storage"
+    | "search"
+    | "history"
+    | "quarantine"
+    | "automation"
+    | "settings";
 
-  let activeTab = $state<Tab>("scan");
+  let activeTab = $state<Tab>("overview");
   let settings = $state<AppSettings | null>(null);
   let showSetupModal = $state(false);
   let isFirstSetup = $state(false);
@@ -63,41 +91,53 @@
   });
 </script>
 
-<div class="min-h-screen flex flex-col">
-  <header class="sticky top-0 z-30 px-6 pt-5 pb-3">
-    <div class="mx-auto max-w-6xl glass-panel rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-4">
-      <div class="flex items-center gap-3">
+<div class="min-h-screen flex p-4 gap-4">
+  <aside class="w-60 shrink-0 glass-panel rounded-2xl p-4 flex flex-col justify-between">
+    <div class="space-y-5">
+      <div class="flex items-center gap-3 px-2 pt-1">
         <div class="h-9 w-9 rounded-xl neu-raised flex items-center justify-center text-[#181A1E]">
           <Layers class="h-4 w-4" />
         </div>
         <div>
           <div class="font-semibold text-sm tracking-tight text-[#181A1E]">PureSort</div>
-          <div class="text-[11px] text-[#5B616B]">Duplicate Finder &amp; Organizer</div>
+          <div class="text-[11px] text-[#5B616B]">Desktop</div>
         </div>
       </div>
 
-      <nav class="flex flex-wrap items-center gap-1.5 neu-inset rounded-xl p-1">
+      <nav class="space-y-1">
+        <button
+          type="button"
+          onclick={() => (activeTab = "overview")}
+          class="w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium transition-colors {activeTab === 'overview'
+            ? 'bg-[#1C1E22] text-white shadow-sm'
+            : 'text-[#5B616B] hover:bg-white/45 hover:text-[#181A1E]'}"
+        >
+          <LayoutDashboard class="h-4 w-4" />
+          Overview
+        </button>
+
         <button
           type="button"
           onclick={() => (activeTab = "scan")}
-          class="inline-flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-xs font-medium transition-colors {activeTab === 'scan'
+          class="w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium transition-colors {activeTab === 'scan'
             ? 'bg-[#1C1E22] text-white shadow-sm'
-            : 'text-[#5B616B] hover:text-[#181A1E]'}"
+            : 'text-[#5B616B] hover:bg-white/45 hover:text-[#181A1E]'}"
         >
-          <Search class="h-3.5 w-3.5" />
-          1. Scan
+          <Search class="h-4 w-4" />
+          Smart Scan
         </button>
 
         <button
           type="button"
           onclick={() => (activeTab = "duplicates")}
-          disabled={!scanResult}
-          class="inline-flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-xs font-medium transition-colors disabled:opacity-35 {activeTab === 'duplicates'
+          class="w-full flex items-center justify-between rounded-xl px-3 py-2 text-xs font-medium transition-colors {activeTab === 'duplicates'
             ? 'bg-[#1C1E22] text-white shadow-sm'
-            : 'text-[#5B616B] hover:text-[#181A1E]'}"
+            : 'text-[#5B616B] hover:bg-white/45 hover:text-[#181A1E]'}"
         >
-          <CopyCheck class="h-3.5 w-3.5" />
-          2. Duplicates
+          <span class="flex items-center gap-2.5">
+            <CopyCheck class="h-4 w-4" />
+            Duplicates
+          </span>
           {#if pendingDupGroups > 0}
             <span class="rounded-md px-1.5 py-0.5 text-[10px] tabular-nums {activeTab === 'duplicates' ? 'bg-white/20 text-white' : 'bg-[#181A1E]/10 text-[#181A1E]'}">
               {pendingDupGroups}
@@ -108,71 +148,147 @@
         <button
           type="button"
           onclick={() => (activeTab = "organize")}
-          disabled={!scanResult}
-          class="inline-flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-xs font-medium transition-colors disabled:opacity-35 {activeTab === 'organize'
+          class="w-full flex items-center justify-between rounded-xl px-3 py-2 text-xs font-medium transition-colors {activeTab === 'organize'
             ? 'bg-[#1C1E22] text-white shadow-sm'
-            : 'text-[#5B616B] hover:text-[#181A1E]'}"
+            : 'text-[#5B616B] hover:bg-white/45 hover:text-[#181A1E]'}"
         >
-          <FolderInput class="h-3.5 w-3.5" />
-          3. Organize
+          <span class="flex items-center gap-2.5">
+            <FolderInput class="h-4 w-4" />
+            Organizer
+          </span>
           {#if scanResult}
-            <span class="rounded-md px-1.5 py-0.5 text-[10px] tabular-nums {activeTab === 'organize' ? 'bg-white/20 text-white' : 'bg-[#181A1E]/10 text-[#181A1E]'}">
-              {remainingFiles.length}
-            </span>
+            <span class="text-[10px] tabular-nums opacity-75">{remainingFiles.length}</span>
           {/if}
         </button>
 
         <button
           type="button"
-          onclick={() => (activeTab = "history")}
-          class="inline-flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-xs font-medium transition-colors {activeTab === 'history'
+          onclick={() => (activeTab = "storage")}
+          class="w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium transition-colors {activeTab === 'storage'
             ? 'bg-[#1C1E22] text-white shadow-sm'
-            : 'text-[#5B616B] hover:text-[#181A1E]'}"
+            : 'text-[#5B616B] hover:bg-white/45 hover:text-[#181A1E]'}"
         >
-          <History class="h-3.5 w-3.5" />
-          4. History
+          <HardDrive class="h-4 w-4" />
+          Storage Analyzer
         </button>
-      </nav>
 
-      <div class="flex items-center gap-3">
-        {#if scanResult}
-          <span class="hidden xl:inline-block text-[11px] text-[#5B616B] tabular-nums">
-            {scanResult.total_files} files ({formatBytes(scanResult.total_bytes)})
-          </span>
-        {/if}
         <button
           type="button"
-          onclick={() => {
-            isFirstSetup = false;
-            showSetupModal = true;
-          }}
-          class="btn-glass inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-medium"
+          onclick={() => (activeTab = "search")}
+          class="w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium transition-colors {activeTab === 'search'
+            ? 'bg-[#1C1E22] text-white shadow-sm'
+            : 'text-[#5B616B] hover:bg-white/45 hover:text-[#181A1E]'}"
         >
-          <KeyRound class="h-3.5 w-3.5 text-[#5B616B]" />
-          <span>{activeProviderLabel()}</span>
+          <FileSearch class="h-4 w-4" />
+          File Search
         </button>
-      </div>
-    </div>
-  </header>
 
-  <main class="flex-1 px-6 pb-10 pt-3">
+        <button
+          type="button"
+          onclick={() => (activeTab = "history")}
+          class="w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium transition-colors {activeTab === 'history'
+            ? 'bg-[#1C1E22] text-white shadow-sm'
+            : 'text-[#5B616B] hover:bg-white/45 hover:text-[#181A1E]'}"
+        >
+          <History class="h-4 w-4" />
+          History
+        </button>
+
+        <button
+          type="button"
+          onclick={() => (activeTab = "quarantine")}
+          class="w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium transition-colors {activeTab === 'quarantine'
+            ? 'bg-[#1C1E22] text-white shadow-sm'
+            : 'text-[#5B616B] hover:bg-white/45 hover:text-[#181A1E]'}"
+        >
+          <Shield class="h-4 w-4" />
+          Quarantine
+        </button>
+
+        <button
+          type="button"
+          onclick={() => (activeTab = "automation")}
+          class="w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium transition-colors {activeTab === 'automation'
+            ? 'bg-[#1C1E22] text-white shadow-sm'
+            : 'text-[#5B616B] hover:bg-white/45 hover:text-[#181A1E]'}"
+        >
+          <Clock class="h-4 w-4" />
+          Automation
+        </button>
+      </nav>
+    </div>
+
+    <div class="space-y-2 border-t border-black/8 pt-3">
+      <button
+        type="button"
+        onclick={() => (activeTab = "settings")}
+        class="w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium transition-colors {activeTab === 'settings'
+          ? 'bg-[#1C1E22] text-white shadow-sm'
+          : 'text-[#5B616B] hover:bg-white/45 hover:text-[#181A1E]'}"
+      >
+        <SettingsIcon class="h-4 w-4" />
+        Settings
+      </button>
+      <div class="px-3 text-[11px] text-[#8A919C] truncate">{activeProviderLabel()}</div>
+    </div>
+  </aside>
+
+  <main class="flex-1 overflow-y-auto px-2 py-2">
     <div class="mx-auto max-w-6xl">
-      {#if activeTab === "scan"}
-        <ScanView onScanComplete={handleScanComplete} />
-      {:else if activeTab === "duplicates" && scanResult}
-        <DuplicatesView
+      {#if activeTab === "overview"}
+        <OverviewView
           {scanResult}
-          onRemovedAndProceed={(removed) => handleRemovedAndProceed(removed)}
+          deletedCount={deletedPaths.size}
+          onNavigate={(t) => (activeTab = t as Tab)}
         />
-      {:else if activeTab === "organize" && scanResult && settings}
-        <OrganizeView
-          {settings}
-          {remainingFiles}
-          onSettingsUpdated={(s) => (settings = s)}
-          onMovedSuccess={() => (activeTab = "history")}
-        />
+      {:else if activeTab === "scan"}
+        <ScanView onScanComplete={handleScanComplete} />
+      {:else if activeTab === "duplicates"}
+        {#if scanResult}
+          <DuplicatesView
+            {scanResult}
+            onRemovedAndProceed={(removed) => handleRemovedAndProceed(removed)}
+          />
+        {:else}
+          <div class="glass-panel rounded-2xl p-12 text-center space-y-3">
+            <CopyCheck class="h-8 w-8 mx-auto text-[#5B616B]" />
+            <p class="text-sm font-medium text-[#181A1E]">No Scan Results Yet</p>
+            <p class="text-xs text-[#5B616B]">Run a Smart Scan first to review duplicates.</p>
+            <button type="button" onclick={() => (activeTab = "scan")} class="btn-primary rounded-xl px-4 py-2 text-xs font-semibold">
+              Go to Smart Scan
+            </button>
+          </div>
+        {/if}
+      {:else if activeTab === "organize"}
+        {#if scanResult && settings}
+          <OrganizeView
+            {settings}
+            {remainingFiles}
+            onSettingsUpdated={(s) => (settings = s)}
+            onMovedSuccess={() => (activeTab = "history")}
+          />
+        {:else}
+          <div class="glass-panel rounded-2xl p-12 text-center space-y-3">
+            <FolderInput class="h-8 w-8 mx-auto text-[#5B616B]" />
+            <p class="text-sm font-medium text-[#181A1E]">Nothing Queued to Organize</p>
+            <p class="text-xs text-[#5B616B]">Run a Smart Scan first to select files to organize.</p>
+            <button type="button" onclick={() => (activeTab = "scan")} class="btn-primary rounded-xl px-4 py-2 text-xs font-semibold">
+              Go to Smart Scan
+            </button>
+          </div>
+        {/if}
+      {:else if activeTab === "storage"}
+        <StorageAnalyzerView {scanResult} cutoffYear={settings?.rules.old_gen_cutoff_year ?? 2010} />
+      {:else if activeTab === "search"}
+        <FileSearchView {scanResult} />
       {:else if activeTab === "history"}
         <HistoryView />
+      {:else if activeTab === "quarantine"}
+        <QuarantineView />
+      {:else if activeTab === "automation"}
+        <AutomationView />
+      {:else if activeTab === "settings" && settings}
+        <SettingsView {settings} onSaved={(updated) => (settings = updated)} />
       {/if}
     </div>
   </main>

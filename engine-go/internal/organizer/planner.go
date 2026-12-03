@@ -154,6 +154,13 @@ func (p *Planner) BuildPlan(ctx context.Context, req types.OrganizePlanRequest) 
 		if cleanName == "" {
 			cleanName = "unnamed"
 		}
+		if f.Category == types.CategoryAudio && rules.RenameSongsCleanly && audioInfo != nil {
+			title := strings.TrimSpace(f.Title)
+			if title != "" && audioInfo.Artist != "" && audioInfo.Artist != "Unknown Artist" {
+				ext := filepath.Ext(cleanName)
+				cleanName = sanitizePathSegment(fmt.Sprintf("%s - %s (%d)", audioInfo.Artist, title, audioInfo.ReleaseYear)) + ext
+			}
+		}
 		candidateRel := filepath.Join(relDir, cleanName)
 		candidateAbs := filepath.Join(req.DestinationDir, candidateRel)
 		candidateAbs = deduplicateTargetPath(candidateAbs, usedPaths)

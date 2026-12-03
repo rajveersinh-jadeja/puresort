@@ -50,6 +50,28 @@ func Open(dataDir string) (*Store, error) {
 		FOREIGN KEY(batch_id) REFERENCES move_batches(batch_id)
 	);
 	CREATE INDEX IF NOT EXISTS idx_move_items_batch ON move_items(batch_id);
+	CREATE TABLE IF NOT EXISTS quarantine_items (
+		id TEXT PRIMARY KEY,
+		original_path TEXT NOT NULL,
+		quarantine_path TEXT NOT NULL,
+		file_name TEXT NOT NULL,
+		category TEXT NOT NULL,
+		size INTEGER NOT NULL,
+		blake3 TEXT NOT NULL,
+		quarantined_at TEXT NOT NULL,
+		restored INTEGER NOT NULL DEFAULT 0
+	);
+	CREATE TABLE IF NOT EXISTS automation_rules (
+		id TEXT PRIMARY KEY,
+		name TEXT NOT NULL,
+		watch_path TEXT NOT NULL,
+		interval_minutes INTEGER NOT NULL,
+		action TEXT NOT NULL,
+		destination_dir TEXT NOT NULL DEFAULT '',
+		enabled INTEGER NOT NULL DEFAULT 1,
+		last_run_at TEXT NOT NULL DEFAULT '',
+		last_summary TEXT NOT NULL DEFAULT ''
+	);
 	`
 	if _, err := db.Exec(schema); err != nil {
 		db.Close()
@@ -186,4 +208,123 @@ func (s *Store) GetBatchItems(batchID string) ([]MoveItemRecord, bool, error) {
 func (s *Store) MarkBatchUndone(batchID string) error {
 	_, err := s.db.Exec(`UPDATE move_batches SET undone = 1 WHERE batch_id = ?`, batchID)
 	return err
+}
+
+func (s *Store) InsertQuarantineItem(it types.QuarantineItem) error {
+	_, err := s.db.Exec(
+		`INSERT INTO quarantine_items (id, original_path, quarantine_path, file_name, category, size, blake3, quarantined_at, restored)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)`,
+		it.ID, it.OriginalPath, it.QuarantinePath, it.FileName, string(it.Category), int64(it.Size), it.Blake3, it.QuarantinedAt,
+	)
+	return err
+}
+
+func (s *Store) ListQuarantineItems() ([]types.QuarantineItem, error) {
+	rows, err := s.db.Query(
+		`SELECT id, original_path, quarantine_path, file_name, category, size, blake3, quarantined_at, restored
+		 FROM quarantine_items WHERE restored = 0 ORDER BY quarantined_at DESC`,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var out []types.QuarantineItem
+	for rows.Next() {
+		var it types.QuarantineItem
+		var sz int64
+		var rest int
+		if err := rows.Scan(&it.ID, &it.OriginalPath, &it.QuarantinePath, &it.FileName, &it.Category, &sz, &it.Blake3, &it.QuarantinedAt, &rest); err != nil {
+			return nil, err
+		}
+		it.Size = uint64(sz)
+		it.Restored = rest != 0
+		out = append(out, it)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) GetQuarantineItem(id string) (types.QuarantineItem, error) {
+	var it types.QuarantineItem
+	var sz int64
+	var rest int
+	err := s.db.QueryRow(
+		`SELECT id, original_path, quarantine_path, file_name, category, size, blake3, quarantined_at, restored
+		 FROM quarantine_items WHERE id = ?`, id,
+	).Scan(&it.ID, &it.OriginalPath, &it.QuarantinePath, &it.FileName, &it.Category, &sz, &it.Blake3, &it.QuarantinedAt, &rest)
+	it.Size = uint64(sz)
+	it.Restored = rest != 0
+	return it, err
+}
+
+func (s *Store) MarkQuarantineRestored(id string) error {
+	_, err := s.db.Exec(`UPDATE quarantine_items SET restored = 1 WHERE id = ?`, id)
+	return err
+}
+
+func (s *Store) DeleteQuarantineRecord(id string) error {
+	_, err := s.db.Exec(`DELETE FROM quarantine_items WHERE id = ?`, id)
+	return err
+}
+
+func (s *Store) UpsertAutomationRule(r types.AutomationRule) error {
+	en := 0
+	if r.Enabled {
+		en = 1
+	}
+	_, err := s.db.Exec(
+		`INSERT INTO automation_rules (id, name, watch_path, interval_minutes, action, destination_dir, enabled, last_run_at, last_summary)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+		 ON CONFLICT(id) DO UPDATE SET
+			name=excluded.name, watch_path=excluded.watch_path, interval_minutes=excluded.interval_minutes,
+			action=excluded.action, destination_dir=excluded.destination_dir, enabled=excluded.enabled`,
+		r.ID, r.Name, r.WatchPath, r.IntervalMinutes, r.Action, r.DestinationDir, en, r.LastRunAt, r.LastSummary,
+	)
+	return err
+}
+
+func (s *Store) UpdateAutomationRun(id, lastRunAt, lastSummary string) error {
+	_, err := s.db.Exec(`UPDATE automation_rules SET last_run_at = ?, last_summary = ? WHERE id = ?`, lastRunAt, lastSummary, id)
+	return err
+}
+
+func (s *Store) ListAutomationRules() ([]types.AutomationRule, error) {
+	rows, err := s.db.Query(
+		`SELECT id, name, watch_path, interval_minutes, action, destination_dir, enabled, last_run_at, last_summary
+		 FROM automation_rules ORDER BY name ASC`,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var out []types.AutomationRule
+	for rows.Next() {
+		var r types.AutomationRule
+		var en int
+		if err := rows.Scan(&r.ID, &r.Name, &r.WatchPath, &r.IntervalMinutes, &r.Action, &r.DestinationDir, &en, &r.LastRunAt, &r.LastSummary); err != nil {
+			return nil, err
+		}
+		r.Enabled = en != 0
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) DeleteAutomationRule(id string) error {
+	_, err := s.db.Exec(`DELETE FROM automation_rules WHERE id = ?`, id)
+	return err
+}
+
+func (s *Store) GetOverviewStats() types.OverviewStats {
+	var st types.OverviewStats
+	var qBytes, mBytes sql.NullInt64
+	_ = s.db.QueryRow(`SELECT COUNT(*), COALESCE(SUM(size), 0) FROM quarantine_items WHERE restored = 0`).Scan(&st.QuarantinedCount, &qBytes)
+	st.QuarantinedBytes = uint64(qBytes.Int64)
+
+	_ = s.db.QueryRow(`SELECT COUNT(*) FROM automation_rules WHERE enabled = 1`).Scan(&st.ActiveRulesCount)
+	_ = s.db.QueryRow(`SELECT COUNT(*), COALESCE(SUM(moved_count), 0), COALESCE(SUM(total_bytes), 0) FROM move_batches WHERE undone = 0`).
+		Scan(&st.MoveBatchesCount, &st.TotalMovedFiles, &mBytes)
+	st.TotalMovedBytes = uint64(mBytes.Int64)
+	return st
 }

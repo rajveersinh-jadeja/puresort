@@ -21,6 +21,11 @@ export interface OrganizeRules {
   use_ai_classification: boolean;
   prefer_keep_lossless: boolean;
   prefer_keep_new_gen: boolean;
+  rename_songs_cleanly?: boolean;
+  cleanup_empty_folders?: boolean;
+  default_delete_mode?: "quarantine" | "recycle_bin" | "permanent" | string;
+  quarantine_dir?: string;
+  quarantine_retention_days?: number;
   old_gen_label: string;
   new_gen_label: string;
 }
@@ -164,4 +169,44 @@ export interface UndoBatchResponse {
   restored_count: number;
   failed_count: number;
   errors?: string[];
+}
+
+export interface QuarantineItem {
+  id: string;
+  original_path: string;
+  quarantine_path: string;
+  file_name: string;
+  category: MediaCategory;
+  size: number;
+  blake3: string;
+  quarantined_at: string;
+  restored: boolean;
+}
+
+export interface QuarantineActionResponse {
+  processed_count: number;
+  failed_count: number;
+  total_bytes: number;
+  errors?: string[];
+}
+
+export interface AutomationRule {
+  id: string;
+  name: string;
+  watch_path: string;
+  interval_minutes: number;
+  action: "notify" | "quarantine_exact" | "organize" | string;
+  destination_dir?: string;
+  enabled: boolean;
+  last_run_at?: string;
+  last_summary?: string;
+}
+
+export interface OverviewStats {
+  quarantined_count: number;
+  quarantined_bytes: number;
+  active_rules_count: number;
+  move_batches_count: number;
+  total_moved_files: number;
+  total_moved_bytes: number;
 }

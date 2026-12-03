@@ -142,3 +142,117 @@ pub async fn read_image_thumbnail(path: String) -> Result<String, String> {
     .await
     .map_err(|e| e.to_string())?
 }
+
+#[tauri::command]
+pub async fn get_overview(sidecar: State<'_, SidecarState>) -> Result<Value, String> {
+    sidecar.get_json("/overview").await
+}
+
+#[tauri::command]
+pub async fn quarantine_list(sidecar: State<'_, SidecarState>) -> Result<Value, String> {
+    sidecar.get_json("/quarantine").await
+}
+
+#[tauri::command]
+pub async fn quarantine_add(
+    sidecar: State<'_, SidecarState>,
+    payload: Value,
+) -> Result<Value, String> {
+    sidecar.post_json("/quarantine/add", &payload).await
+}
+
+#[tauri::command]
+pub async fn quarantine_restore(
+    sidecar: State<'_, SidecarState>,
+    payload: Value,
+) -> Result<Value, String> {
+    sidecar.post_json("/quarantine/restore", &payload).await
+}
+
+#[tauri::command]
+pub async fn quarantine_purge(
+    sidecar: State<'_, SidecarState>,
+    payload: Value,
+) -> Result<Value, String> {
+    sidecar.post_json("/quarantine/purge", &payload).await
+}
+
+#[tauri::command]
+pub async fn automation_list(sidecar: State<'_, SidecarState>) -> Result<Value, String> {
+    sidecar.get_json("/automation").await
+}
+
+#[tauri::command]
+pub async fn automation_save(
+    sidecar: State<'_, SidecarState>,
+    payload: Value,
+) -> Result<Value, String> {
+    sidecar.post_json("/automation", &payload).await
+}
+
+#[tauri::command]
+pub async fn automation_delete(
+    sidecar: State<'_, SidecarState>,
+    id: String,
+) -> Result<Value, String> {
+    let url = format!("{}/automation/{}", sidecar.base_url, id);
+    let resp = sidecar
+        .client
+        .delete(&url)
+        .bearer_auth(&sidecar.token)
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    if !resp.status().is_success() {
+        return Err(format!("HTTP {}", resp.status()));
+    }
+    resp.json::<Value>().await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn automation_run_now(
+    sidecar: State<'_, SidecarState>,
+    id: String,
+) -> Result<Value, String> {
+    let path = format!("/automation/run/{}", id);
+    sidecar.post_json(&path, &serde_json::json!({})).await
+}
+
+#[tauri::command]
+pub fn reveal_in_explorer(path: String) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    {
+        std::process::Command::new("explorer")
+            .arg(format!("/select,{}", path))
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn read_audio_preview(path: String) -> Result<String, String> {
+    tokio::task::spawn_blocking(move || {
+        let p = Path::new(&path);
+        let meta = std::fs::metadata(p).map_err(|e| e.to_string())?;
+        if meta.len() > 16 * 1024 * 1024 {
+            return Err("Audio file larger than 16 MB preview limit".to_string());
+        }
+        let bytes = std::fs::read(p).map_err(|e| e.to_string())?;
+        let ext = p
+            .extension()
+            .and_then(|s| s.to_str())
+            .unwrap_or("mp3")
+            .to_ascii_lowercase();
+        let mime = match ext.as_str() {
+            "wav" => "audio/wav",
+            "flac" => "audio/flac",
+            "ogg" => "audio/ogg",
+            "m4a" | "aac" => "audio/mp4",
+            _ => "audio/mpeg",
+        };
+        Ok(format!("data:{};base64,{}", mime, B64.encode(bytes)))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}

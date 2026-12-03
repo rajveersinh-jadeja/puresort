@@ -48,35 +48,46 @@ type OrganizeRules struct {
 	IncludeDecadeFolder bool   `json:"include_decade_folder"`
 	IncludeArtistFolder bool   `json:"include_artist_folder"`
 	UseAIClassification bool   `json:"use_ai_classification"`
-	PreferKeepLossless  bool   `json:"prefer_keep_lossless"`
-	PreferKeepNewGen    bool   `json:"prefer_keep_new_gen"`
-	OldGenLabel         string `json:"old_gen_label"`
-	NewGenLabel         string `json:"new_gen_label"`
+	PreferKeepLossless      bool     `json:"prefer_keep_lossless"`
+	PreferKeepNewGen        bool     `json:"prefer_keep_new_gen"`
+	RenameSongsCleanly      bool     `json:"rename_songs_cleanly"`
+	CleanupEmptyFolders     bool     `json:"cleanup_empty_folders"`
+	DefaultDeleteMode       string   `json:"default_delete_mode"` // "quarantine" | "recycle_bin" | "permanent"
+	ExcludedFolders         []string `json:"excluded_folders,omitempty"`
+	MinFileSizeBytes        uint64   `json:"min_file_size_bytes,omitempty"`
+	QuarantineDir           string   `json:"quarantine_dir,omitempty"`
+	QuarantineRetentionDays int      `json:"quarantine_retention_days,omitempty"`
+	OldGenLabel             string   `json:"old_gen_label"`
+	NewGenLabel             string   `json:"new_gen_label"`
 }
 
-// DefaultOrganizeRules returns sensible defaults for VaultClean.
+// DefaultOrganizeRules returns sensible defaults for PureSort.
 func DefaultOrganizeRules() OrganizeRules {
 	return OrganizeRules{
-		OldGenCutoffYear:    2010,
-		SplitAudioByEra:     true,
-		SplitAudioByQuality: true,
-		SplitAudioByVersion: true,
-		IncludeDecadeFolder: false,
-		IncludeArtistFolder: true,
-		UseAIClassification: true,
-		PreferKeepLossless:  true,
-		PreferKeepNewGen:    false,
-		OldGenLabel:         "Old Gen (Pre-2010)",
-		NewGenLabel:         "New Gen (2010+)",
+		OldGenCutoffYear:        2010,
+		SplitAudioByEra:         true,
+		SplitAudioByQuality:     true,
+		SplitAudioByVersion:     true,
+		IncludeDecadeFolder:     false,
+		IncludeArtistFolder:     true,
+		UseAIClassification:     true,
+		PreferKeepLossless:      true,
+		PreferKeepNewGen:        false,
+		RenameSongsCleanly:      false,
+		CleanupEmptyFolders:     true,
+		DefaultDeleteMode:       "quarantine",
+		QuarantineRetentionDays: 30,
+		OldGenLabel:             "Old Gen (Pre-2010)",
+		NewGenLabel:             "New Gen (2010+)",
 	}
 }
 
 // AppSettings represents persisted non-secret preferences + provider statuses.
 type AppSettings struct {
-	FirstSetupDone bool                        `json:"first_setup_done"`
-	ActiveProvider AIProvider                  `json:"active_provider"`
+	FirstSetupDone bool                          `json:"first_setup_done"`
+	ActiveProvider AIProvider                    `json:"active_provider"`
 	Providers      map[AIProvider]ProviderStatus `json:"providers"`
-	Rules          OrganizeRules               `json:"rules"`
+	Rules          OrganizeRules                 `json:"rules"`
 }
 
 // SaveSettingsRequest updates API keys and/or rules.
@@ -137,13 +148,13 @@ type RankDuplicatesRequest struct {
 // AudioClassification captures resolved Old Gen / New Gen + Version + Quality tags.
 type AudioClassification struct {
 	ReleaseYear int    `json:"release_year"`
-	Era         string `json:"era"`         // "old_gen" | "new_gen"
-	EraLabel    string `json:"era_label"`   // e.g. "Old Gen (Pre-2010)"
-	Decade      string `json:"decade"`      // e.g. "1990s"
-	Version     string `json:"version"`     // "Original" | "Remaster" | "Remix" | "Live" | "Acoustic"
-	QualityTier string `json:"quality_tier"`// "Lossless" | "High Quality Lossy" | "Standard Lossy"
+	Era         string `json:"era"`          // "old_gen" | "new_gen"
+	EraLabel    string `json:"era_label"`    // e.g. "Old Gen (Pre-2010)"
+	Decade      string `json:"decade"`       // e.g. "1990s"
+	Version     string `json:"version"`      // "Original" | "Remaster" | "Remix" | "Live" | "Acoustic"
+	QualityTier string `json:"quality_tier"` // "Lossless" | "High Quality Lossy" | "Standard Lossy"
 	Artist      string `json:"artist"`
-	Source      string `json:"source"`      // "metadata" | "filename" | "ai" | "file_date"
+	Source      string `json:"source"` // "metadata" | "filename" | "ai" | "file_date"
 }
 
 // PlannedMove describes one file's organized destination path.
@@ -168,27 +179,28 @@ type OrganizePlanRequest struct {
 
 // OrganizePlanResponse returns the preview tree and move items.
 type OrganizePlanResponse struct {
-	DestinationDir string         `json:"destination_dir"`
-	TotalFiles     int            `json:"total_files"`
-	TotalBytes     uint64         `json:"total_bytes"`
-	AIEnriched     int            `json:"ai_enriched"`
+	DestinationDir  string         `json:"destination_dir"`
+	TotalFiles      int            `json:"total_files"`
+	TotalBytes      uint64         `json:"total_bytes"`
+	AIEnriched      int            `json:"ai_enriched"`
 	SummaryByFolder map[string]int `json:"summary_by_folder"`
-	Moves          []PlannedMove  `json:"moves"`
+	Moves           []PlannedMove  `json:"moves"`
 }
 
 // ExecuteMoveRequest runs the planned moves and records an undo batch.
 type ExecuteMoveRequest struct {
-	DestinationDir string        `json:"destination_dir"`
-	Moves          []PlannedMove `json:"moves"`
+	DestinationDir      string        `json:"destination_dir"`
+	Moves               []PlannedMove `json:"moves"`
+	CleanupEmptyFolders bool          `json:"cleanup_empty_folders"`
 }
 
 // ExecuteMoveResponse summarizes the move operation.
 type ExecuteMoveResponse struct {
-	BatchID    string   `json:"batch_id"`
-	MovedCount int      `json:"moved_count"`
-	FailedCount int     `json:"failed_count"`
-	MovedBytes uint64   `json:"moved_bytes"`
-	Errors     []string `json:"errors,omitempty"`
+	BatchID     string   `json:"batch_id"`
+	MovedCount  int      `json:"moved_count"`
+	FailedCount int      `json:"failed_count"`
+	MovedBytes  uint64   `json:"moved_bytes"`
+	Errors      []string `json:"errors,omitempty"`
 }
 
 // MoveBatchSummary represents a historical organization run.
@@ -207,4 +219,57 @@ type UndoBatchResponse struct {
 	RestoredCount int      `json:"restored_count"`
 	FailedCount   int      `json:"failed_count"`
 	Errors        []string `json:"errors,omitempty"`
+}
+
+// QuarantineInput describes a file to move into the safe Quarantine vault.
+type QuarantineInput struct {
+	OriginalPath string        `json:"original_path"`
+	FileName     string        `json:"file_name"`
+	Category     MediaCategory `json:"category"`
+	Size         uint64        `json:"size"`
+	Blake3       string        `json:"blake3"`
+}
+
+// QuarantineItem represents a file currently held in Quarantine.
+type QuarantineItem struct {
+	ID             string        `json:"id"`
+	OriginalPath   string        `json:"original_path"`
+	QuarantinePath string        `json:"quarantine_path"`
+	FileName       string        `json:"file_name"`
+	Category       MediaCategory `json:"category"`
+	Size           uint64        `json:"size"`
+	Blake3         string        `json:"blake3"`
+	QuarantinedAt  string        `json:"quarantined_at"`
+	Restored       bool          `json:"restored"`
+}
+
+// QuarantineActionResponse summarizes add/restore/purge results.
+type QuarantineActionResponse struct {
+	ProcessedCount int      `json:"processed_count"`
+	FailedCount    int      `json:"failed_count"`
+	TotalBytes     uint64   `json:"total_bytes"`
+	Errors         []string `json:"errors,omitempty"`
+}
+
+// AutomationRule defines a watch-folder or scheduled cleanup/organization rule.
+type AutomationRule struct {
+	ID              string `json:"id"`
+	Name            string `json:"name"`
+	WatchPath       string `json:"watch_path"`
+	IntervalMinutes int    `json:"interval_minutes"`
+	Action          string `json:"action"` // "notify" | "quarantine_exact" | "organize"
+	DestinationDir  string `json:"destination_dir,omitempty"`
+	Enabled         bool   `json:"enabled"`
+	LastRunAt       string `json:"last_run_at,omitempty"`
+	LastSummary     string `json:"last_summary,omitempty"`
+}
+
+// OverviewStats summarizes workspace state for the Overview dashboard.
+type OverviewStats struct {
+	QuarantinedCount int    `json:"quarantined_count"`
+	QuarantinedBytes uint64 `json:"quarantined_bytes"`
+	ActiveRulesCount int    `json:"active_rules_count"`
+	MoveBatchesCount int    `json:"move_batches_count"`
+	TotalMovedFiles  int    `json:"total_moved_files"`
+	TotalMovedBytes  uint64 `json:"total_moved_bytes"`
 }

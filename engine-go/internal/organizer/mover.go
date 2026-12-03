@@ -35,20 +35,26 @@ func (m *Mover) Execute(req types.ExecuteMoveRequest) (types.ExecuteMoveResponse
 	}
 
 	var succeeded []types.PlannedMove
+	srcParents := make(map[string]struct{})
 	for _, mv := range req.Moves {
 		if strings.EqualFold(filepath.Clean(mv.SourcePath), filepath.Clean(mv.DestinationPath)) {
 			continue
 		}
-		finalDest := ensureNonCollidingOnDisk(mv.DestinationPath)
-		if err := moveFileSafe(mv.SourcePath, finalDest); err != nil {
+		finalDest := EnsureNonCollidingOnDisk(mv.DestinationPath)
+		if err := MoveFileSafe(mv.SourcePath, finalDest); err != nil {
 			resp.FailedCount++
 			resp.Errors = append(resp.Errors, fmt.Sprintf("%s: %v", mv.SourcePath, err))
 			continue
 		}
+		srcParents[filepath.Dir(mv.SourcePath)] = struct{}{}
 		mv.DestinationPath = finalDest
 		succeeded = append(succeeded, mv)
 		resp.MovedCount++
 		resp.MovedBytes += mv.Size
+	}
+
+	if req.CleanupEmptyFolders && len(srcParents) > 0 {
+		cleanupEmptyParents(srcParents)
 	}
 
 	if len(succeeded) > 0 {
@@ -71,8 +77,8 @@ func (m *Mover) UndoBatch(batchID string) (types.UndoBatchResponse, error) {
 	}
 
 	for _, it := range items {
-		restoreTarget := ensureNonCollidingOnDisk(it.SourcePath)
-		if err := moveFileSafe(it.DestinationPath, restoreTarget); err != nil {
+		restoreTarget := EnsureNonCollidingOnDisk(it.SourcePath)
+		if err := MoveFileSafe(it.DestinationPath, restoreTarget); err != nil {
 			resp.FailedCount++
 			resp.Errors = append(resp.Errors, fmt.Sprintf("%s: %v", it.DestinationPath, err))
 			continue
@@ -86,7 +92,8 @@ func (m *Mover) UndoBatch(batchID string) (types.UndoBatchResponse, error) {
 	return resp, nil
 }
 
-func ensureNonCollidingOnDisk(dest string) string {
+// EnsureNonCollidingOnDisk appends (1), (2), ... if dest already exists.
+func EnsureNonCollidingOnDisk(dest string) string {
 	if _, err := os.Stat(dest); errors.Is(err, os.ErrNotExist) {
 		return dest
 	}
@@ -101,8 +108,8 @@ func ensureNonCollidingOnDisk(dest string) string {
 	return fmt.Sprintf("%s (%d)%s", stem, time.Now().UnixNano(), ext)
 }
 
-// moveFileSafe attempts os.Rename first and falls back to SHA-256 verified cross-volume copy + delete.
-func moveFileSafe(src, dst string) error {
+// MoveFileSafe attempts os.Rename first and falls back to SHA-256 verified cross-volume copy + delete.
+func MoveFileSafe(src, dst string) error {
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 		return err
 	}
@@ -166,4 +173,24 @@ func hashFile(p string) (string, error) {
 		return "", err
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+func cleanupEmptyParents(dirs map[string]struct{}) {
+	for dir := range dirs {
+		cur := dir
+		for i := 0; i < 6; i++ {
+			entries, err := os.ReadDir(cur)
+			if err != nil || len(entries) > 0 {
+				break
+			}
+			if err := os.Remove(cur); err != nil {
+				break
+			}
+			parent := filepath.Dir(cur)
+			if parent == cur {
+				break
+			}
+			cur = parent
+		}
+	}
 }

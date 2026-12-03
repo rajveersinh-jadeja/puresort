@@ -32,6 +32,17 @@ pub fn run() {
             commands::get_history,
             commands::undo_batch,
             commands::read_image_thumbnail,
+            commands::get_overview,
+            commands::quarantine_list,
+            commands::quarantine_add,
+            commands::quarantine_restore,
+            commands::quarantine_purge,
+            commands::automation_list,
+            commands::automation_save,
+            commands::automation_delete,
+            commands::automation_run_now,
+            commands::reveal_in_explorer,
+            commands::read_audio_preview,
         ])
         .run(tauri::generate_context!())
         .expect("error while running VaultClean");
